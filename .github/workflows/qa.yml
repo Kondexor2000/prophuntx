@@ -1,0 +1,70 @@
+name: Project QA
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repository-integrity:
+    name: Repository integrity checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Check project structure and content assets
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+  glua-lint:
+    name: GLua syntax and lint
+    uses: FPtje/GLuaFixer/.github/workflows/glualint.yml@master
+
+  dedicated-server-e2e:
+    name: Garry's Mod dedicated-server startup E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SteamCMD
+        uses: andriivitiv/setup-steamcmd@v1
+      - name: Install 32-bit server runtime libraries
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install --yes lib32gcc-s1 lib32stdc++6
+      - name: Install Garry's Mod dedicated server
+        run: |
+          mkdir -p "$RUNNER_TEMP/gmod-server"
+          steamcmd +force_install_dir "$RUNNER_TEMP/gmod-server" +login anonymous +app_update 4020 validate +quit
+      - name: Stage the complete game mode and QA probe
+        run: |
+          cp -a gamemodes/prop_hunt "$RUNNER_TEMP/gmod-server/garrysmod/gamemodes/"
+          cp -a gamemodes/fretta "$RUNNER_TEMP/gmod-server/garrysmod/gamemodes/"
+          install -D tests/gmod/autorun/server/prophuntx_qa.lua \
+            "$RUNNER_TEMP/gmod-server/garrysmod/lua/autorun/server/prophuntx_qa.lua"
+      - name: Start server and verify gamemode initialization
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/gmod-server"
+          set +e
+          timeout --signal=TERM 150s ./srcds_run -game garrysmod -console +sv_lan 1 +maxplayers 1 +gamemode prop_hunt +map gm_construct > "$RUNNER_TEMP/prophuntx-srcds.log" 2>&1
+          server_status=$?
+          set -e
+          cat "$RUNNER_TEMP/prophuntx-srcds.log"
+          if grep -q 'PROPHUNTX_QA_FAIL:' "$RUNNER_TEMP/prophuntx-srcds.log"; then
+            echo 'The in-game QA probe reported a startup failure.' >&2
+            exit 1
+          fi
+          if ! grep -q 'PROPHUNTX_QA_PASS:' "$RUNNER_TEMP/prophuntx-srcds.log"; then
+            echo "The QA probe did not finish (srcds exit: $server_status)." >&2
+            exit 1
+          fi
+          if grep -Eiq 'Error loading (.*\.lua)|Lua Error:' "$RUNNER_TEMP/prophuntx-srcds.log"; then
+            echo 'The server log contains a Lua loading error.' >&2
+            exit 1
+          fi
