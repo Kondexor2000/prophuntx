@@ -57,12 +57,16 @@ class ProjectIntegrityTests(unittest.TestCase):
         content_root = PROPHUNT / "content"
         texture_root = content_root / "materials"
         self.assertTrue(texture_root.is_dir(), "Missing content/materials directory")
+        available_textures = {
+            path.relative_to(texture_root).as_posix().casefold()
+            for path in texture_root.rglob("*.vtf")
+        }
         missing = []
         for material in texture_root.rglob("*.vmt"):
             source = material.read_text(encoding="utf-8", errors="replace")
             for texture in re.findall(r'"\$(?:basetexture|bumpmap|normalmap|detail)"\s*"([^"]+)"', source, re.I):
-                candidate = texture_root / (texture.replace("\\", "/") + ".vtf")
-                if not candidate.is_file():
+                texture_path = (texture.replace("\\", "/") + ".vtf").lstrip("/").casefold()
+                if texture_path not in available_textures:
                     missing.append(f"{material.relative_to(ROOT)} -> {texture}")
         self.assertEqual([], missing, "Unresolved VMT texture references:\n" + "\n".join(missing))
 
