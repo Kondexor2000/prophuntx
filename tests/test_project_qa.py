@@ -1,6 +1,7 @@
 """Repository integrity checks for the Prop Hunt X addon."""
 
 from pathlib import Path
+import json
 import re
 import unittest
 
@@ -30,12 +31,27 @@ class ProjectIntegrityTests(unittest.TestCase):
         self.assertRegex(metadata, r'"workshopid"\s*"\d+"')
 
     def test_project_contains_all_expected_source_groups(self):
-        lua_files = list(GAMEMODES.rglob("*.lua"))
+        lua_files = list(ROOT.rglob("*.lua"))
         self.assertGreaterEqual(len(lua_files), 100, "Unexpectedly few Lua files; project may be incomplete")
+        empty_lua = [str(path.relative_to(ROOT)) for path in lua_files if path.stat().st_size == 0]
+        self.assertEqual([], empty_lua, "Empty Lua source files:\n" + "\n".join(empty_lua))
         self.assertGreater(len(list(PROPHUNT.rglob("*.vmt"))), 0, "No material definitions found")
         self.assertGreater(len(list(PROPHUNT.rglob("*.vtf"))), 0, "No material textures found")
         self.assertGreater(len(list(PROPHUNT.rglob("*.mdl"))), 0, "No model assets found")
         self.assertGreater(len(list((PROPHUNT / "gamemode" / "langs").glob("*.lua"))), 0)
+        self.assertGreater(len(list((ROOT / "templates" / "lua").rglob("*.lua"))), 0)
+
+    def test_server_configuration_and_update_manifest_are_complete(self):
+        for path in (ROOT / "cfg" / "server.cfg", ROOT / "cfg" / "listenserver.cfg",
+                     ROOT / "README.MD", ROOT / "CHANGES.MD"):
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertTrue(path.is_file(), f"Missing project file: {path}")
+                self.assertGreater(path.stat().st_size, 0, f"Empty project file: {path}")
+
+        manifest = json.loads((ROOT / "updates" / "update.json").read_text(encoding="utf-8"))
+        for key in ("version", "revision", "url", "notice"):
+            with self.subTest(manifest_key=key):
+                self.assertTrue(manifest.get(key), f"Missing update manifest field: {key}")
 
     def test_material_texture_references_resolve_inside_project(self):
         content_root = PROPHUNT / "content"
