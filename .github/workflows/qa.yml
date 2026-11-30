@@ -40,7 +40,7 @@ jobs:
       - name: Install Garry's Mod dedicated server
         run: |
           mkdir -p "$RUNNER_TEMP/gmod-server"
-          steamcmd +force_install_dir "$RUNNER_TEMP/gmod-server" +login anonymous +app_update 4020 validate +quit
+          steamcmd +force_install_dir "$RUNNER_TEMP/gmod-server" +login anonymous +app_info_update 1 +app_update 4020 validate +quit
       - name: Stage the complete game mode and QA probe
         run: |
           cp -a gamemodes/prop_hunt "$RUNNER_TEMP/gmod-server/garrysmod/gamemodes/"
