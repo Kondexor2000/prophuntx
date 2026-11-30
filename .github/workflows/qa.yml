@@ -26,7 +26,7 @@ jobs:
 
   dedicated-server-e2e:
     name: Garry's Mod dedicated-server startup E2E
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
       - name: Install Garry's Mod dedicated server
         run: |
           mkdir -p "$RUNNER_TEMP/gmod-server"
-          steamcmd +force_install_dir "$RUNNER_TEMP/gmod-server" +login anonymous +app_info_update 1 +app_update 4020 validate +quit
+          steamcmd +@sSteamCmdForcePlatformType linux +force_install_dir "$RUNNER_TEMP/gmod-server" +login anonymous +app_info_update 1 +app_info_print 4020 +app_update 4020 validate +quit
       - name: Stage the complete game mode and QA probe
         run: |
           cp -a gamemodes/prop_hunt "$RUNNER_TEMP/gmod-server/garrysmod/gamemodes/"
